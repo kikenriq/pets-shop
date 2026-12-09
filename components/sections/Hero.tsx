@@ -2,27 +2,35 @@ import Link from 'next/link';
 import { ArrowRight, Truck } from 'lucide-react';
 
 /**
- * The hero artwork is composed with the subject on the right and roughly the
- * left half left empty, so the copy sits straight on it — no scrim, which is
- * what the previous version needed and what flattened the image.
+ * The artwork reserves the left half of the frame for copy, so the copy sits
+ * straight on it — no scrim, which is what the old hero needed and what
+ * flattened the image.
  *
- * Two crops of the same scene are shipped: 16:9 for wide screens and 4:3 for
- * everything narrower, chosen with <picture> so only one is ever downloaded.
- * On a phone neither crop leaves room for text beside the dog, so the art
- * drops below the copy as a rounded card instead of fighting it.
+ * Three crops of the same scene ship as WebP, picked with <picture> media
+ * queries so exactly one is ever downloaded. The portrait one is not a crop
+ * but a recomposition: on a phone, any vertical slice of the 16:9 either
+ * shows the dog with nowhere for the headline or leaves room with no dog, so
+ * the art is anchored to the bottom and its own background is extended
+ * upward. The top rows of the source are flat to within a unit or two, so
+ * the extension is the artwork's gradient continued, not invented.
  */
 export default function Hero() {
   return (
-    <section className="relative isolate flex flex-col overflow-hidden bg-brand-500 pt-20 md:block md:min-h-[32rem] lg:min-h-[40rem]">
-      <picture className="order-2 mx-[4%] mb-10 block aspect-[4/5] overflow-hidden rounded-3xl shadow-xl sm:aspect-[4/3] md:absolute md:inset-0 md:z-0 md:m-0 md:aspect-auto md:rounded-none md:shadow-none">
+    <section className="relative isolate flex min-h-[48rem] items-start overflow-hidden bg-brand-500 pt-24 sm:min-h-[44rem] sm:items-center md:min-h-[32rem] md:pt-20 lg:min-h-[40rem]">
+      <picture className="absolute inset-0 -z-10 block">
         <source
           media="(min-width: 1280px)"
           srcSet="/images/hero-wide-1600.webp 1600w, /images/hero-wide-2560.webp 2560w"
           sizes="100vw"
         />
-        <img
-          src="/images/hero-tall-1600.webp"
+        <source
+          media="(min-width: 768px)"
           srcSet="/images/hero-tall-1000.webp 1000w, /images/hero-tall-1600.webp 1600w"
+          sizes="100vw"
+        />
+        <img
+          src="/images/hero-portrait-1200.webp"
+          srcSet="/images/hero-portrait-800.webp 800w, /images/hero-portrait-1200.webp 1200w"
           sizes="100vw"
           alt="A corgi licking its nose beside a bowl of kibble"
           fetchPriority="high"
@@ -31,7 +39,7 @@ export default function Hero() {
         />
       </picture>
 
-      <div className="relative z-10 order-1 mx-auto flex w-[92%] max-w-7xl items-center py-10 md:min-h-[32rem] lg:min-h-[40rem]">
+      <div className="mx-auto w-[92%] max-w-7xl py-10">
         <div className="max-w-md lg:max-w-lg">
           <p className="inline-flex items-center gap-2 rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold uppercase tracking-widest text-white">
             <Truck className="size-3.5" aria-hidden="true" />
@@ -52,9 +60,11 @@ export default function Hero() {
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
+            {/* px-6 below sm: at 375px the two pills overflowed the row and
+                the second wrapped down onto the dog's ear. */}
             <Link
               href="/products"
-              className="group inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3.5 font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-ink-soft"
+              className="group inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-ink-soft sm:px-8"
             >
               Shop now
               <ArrowRight
@@ -64,7 +74,7 @@ export default function Hero() {
             </Link>
             <Link
               href="/products?sale=1"
-              className="inline-flex items-center rounded-full border-2 border-ink px-8 py-3.5 font-bold text-ink transition-colors duration-200 hover:bg-ink hover:text-white"
+              className="inline-flex items-center rounded-full border-2 border-ink px-6 py-3.5 font-bold text-ink transition-colors duration-200 hover:bg-ink hover:text-white sm:px-8"
             >
               Up to 40% off
             </Link>
