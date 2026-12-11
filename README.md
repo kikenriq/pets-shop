@@ -238,6 +238,33 @@ Están como constantes exportadas en `lib/cart.ts`, no esparcidas por los compon
 
 ---
 
+## Cómo usé IA
+
+Este proyecto se trabajó con **Claude Code** como asistente de programación. La regla
+fue simple: **yo decido y verifico, la IA acelera**.
+
+**Lo que hice yo**
+- Dividir el trabajo en fases (saneamiento → migración → catálogo → carrito → checkout)
+  y definir qué significa "terminado" en cada una.
+- Las decisiones de diseño que aparecen arriba: precios en céntimos, filtros en la URL,
+  lógica en funciones puras, impuesto sobre el subtotal, validar el carrito guardado.
+- Revisar cada cambio antes del commit y rechazar lo que no entendía o no encajaba.
+
+**En qué ayudó la IA**
+- La migración mecánica de React + Vite a Next.js y la auditoría del código anterior
+  (la tabla *Qué se arregló en esta tanda*).
+- Andamiaje de componentes, tipos y casos de test a partir de reglas que yo escribía.
+- Revisar diffs en busca de casos límite (hidratación, `localStorage` bloqueado,
+  stock que cambia entre visitas).
+
+**Cómo se verifica**
+- `npm run lint`, `npm run typecheck`, `npm test` y `npm run build` tienen que pasar
+  antes de cada commit; la lógica de negocio está cubierta por 55 tests.
+- [`CLAUDE.md`](CLAUDE.md) le da al agente el contexto y las reglas del proyecto,
+  para que sus propuestas respeten las decisiones ya tomadas en vez de reinventarlas.
+
+---
+
 ## Notas
 
 - `next lint` ya no existe en Next 16; el script `lint` llama a `eslint` directamente.
