@@ -156,19 +156,26 @@ export const CART_STORAGE_KEY = 'petsshop.cart.v1';
 export function parseStoredCart(raw: string | null): CartLine[] {
   if (!raw) return [];
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-
-    return parsed.flatMap((entry) => {
-      if (typeof entry !== 'object' || entry === null) return [];
-      const { productId, quantity } = entry as Record<string, unknown>;
-      if (typeof productId !== 'string' || !productId) return [];
-      if (typeof quantity !== 'number' || !Number.isFinite(quantity)) return [];
-      const q = Math.floor(quantity);
-      if (q <= 0) return [];
-      return [{ productId, quantity: Math.min(q, MAX_PER_LINE) }];
-    });
+    return sanitizeLines(JSON.parse(raw));
   } catch {
     return [];
   }
+}
+
+/**
+ * Keeps only well-formed `{ productId, quantity }` entries from untrusted
+ * input — a stored cart or a checkout request body. Never throws.
+ */
+export function sanitizeLines(value: unknown): CartLine[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { productId, quantity } = entry as Record<string, unknown>;
+    if (typeof productId !== 'string' || !productId) return [];
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity)) return [];
+    const q = Math.floor(quantity);
+    if (q <= 0) return [];
+    return [{ productId, quantity: Math.min(q, MAX_PER_LINE) }];
+  });
 }
