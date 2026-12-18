@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { useCart } from './CartProvider';
+import CheckoutButton from './CheckoutButton';
 import { formatPrice } from '@/lib/format';
 import {
   FREE_SHIPPING_THRESHOLD_CENTS,
@@ -11,7 +12,7 @@ import {
   TAX_RATE,
 } from '@/lib/cart';
 
-export default function CartView() {
+export default function CartView({ canceled = false }: { canceled?: boolean }) {
   const { items, totals, ready, setQuantity, remove, clear } = useCart();
 
   // Until the stored cart is read, render the same empty shell the server did.
@@ -67,6 +68,16 @@ export default function CartView() {
       <p className="mt-2 text-ink-muted" aria-live="polite">
         {totals.itemCount} {totals.itemCount === 1 ? 'item' : 'items'}
       </p>
+
+      {canceled && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-brand-50/70 p-3 text-sm text-ink"
+        >
+          Checkout was canceled — nothing was charged and your cart is just as
+          you left it.
+        </p>
+      )}
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_22rem]">
         <section aria-label="Cart items">
@@ -219,18 +230,7 @@ export default function CartView() {
               </div>
             </dl>
 
-            {/* Wired up in Phase 4, once the Stripe route handler exists. */}
-            <button
-              type="button"
-              disabled
-              className="mt-6 w-full cursor-not-allowed rounded-full bg-neutral-300 px-6 py-3.5 font-bold text-white"
-            >
-              Checkout
-            </button>
-            <p className="mt-2 text-center text-xs text-ink-muted">
-              Checkout is the next milestone — the cart and totals above are
-              fully functional.
-            </p>
+            <CheckoutButton />
           </div>
         </aside>
       </div>
