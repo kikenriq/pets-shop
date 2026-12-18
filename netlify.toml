@@ -7,7 +7,9 @@
 # Next.js Runtime is only auto-installed for newly created ones.
 
 [build]
-  command = "npm run build"
+  # Migrate and upsert the catalogue first when a database is configured, so
+  # a deploy never serves code that expects a schema the database lacks.
+  command = "if [ -n \"$DATABASE_URL\" ]; then npm run db:setup; fi && npm run build"
   publish = ".next"
 
 [[plugins]]
