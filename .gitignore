@@ -16,3 +16,6 @@ yarn-error.log*
 next-env.d.ts
 .eslintcache
 tsconfig.tsbuildinfo
+
+# local embedded database
+.data

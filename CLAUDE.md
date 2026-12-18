@@ -15,6 +15,8 @@ Node 22 (`.nvmrc`); Next 16 requires Node ≥ 20.9.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Vitest, run once |
 | `npm run build` | Production build (must pass before a PR) |
+| `npm run db:setup` | Apply migrations and upsert the catalogue into `DATABASE_URL` |
+| `npm run db:generate` | Generate a SQL migration after editing `db/schema.ts` |
 
 A change is done only when `lint`, `typecheck`, `test` and `build` all pass — CI runs the same four on every push and PR.
 Copy `.env.example` to `.env.local` for Stripe test keys; without them checkout answers 503 and everything else works.
@@ -24,8 +26,9 @@ Copy `.env.example` to `.env.local` for Stripe test keys; without them checkout 
 - `components/` — UI grouped by area: `layout`, `sections`, `catalog`, `product`, `cart`, `ui`
 - `lib/` — **pure logic**: `filters.ts`, `cart.ts`, `checkout.ts`, `format.ts`, `types.ts`; `stripe.ts` is the only server-only module
 - `app/api/` — route handlers: `checkout/` (creates the Stripe session), `webhooks/stripe/`
+- `db/` — Drizzle schema, migrations, client (Postgres or PGlite) and queries; `catalog.ts` overlays live inventory
 - `data/` — `catalog.ts` (11 product lines → 38 variants), `reviews.ts`
-- `tests/` — Vitest specs for `lib/`
+- `tests/` — Vitest specs for `lib/`, plus `db.test.ts` against in-memory PGlite
 
 ## Rules
 1. **Business logic goes in `lib/` as pure functions, with tests.** No React, storage or clock in `lib/`. Components only wire state to these functions.
@@ -39,6 +42,8 @@ Copy `.env.example` to `.env.local` for Stripe test keys; without them checkout 
 9. **Accessibility is not optional:** one `<h1>` per page, `alt` on content images, `aria-label` on icon buttons, keyboard support for tabs, menus and drawers.
 10. **Secrets never reach the client.** Stripe is only used through `lib/stripe.ts` (`server-only`, test keys only). Checkout requests carry ids and quantities; prices are recomputed in `lib/checkout.ts`, never trusted from the browser.
 11. **Only the webhook proves payment.** The success page may confirm with Stripe, but fulfilment belongs in `app/api/webhooks/stripe`, after signature verification.
+12. **Content in code, inventory in the database.** Price and stock come from `getLiveCatalogue()` whenever money is involved. Never edit an applied migration: change `db/schema.ts` and run `npm run db:generate`.
+13. **Order recording stays idempotent and transactional** (`recordPaidOrder`). Re-seeding must never reset stock.
 
 ## Workflow
 - Small, focused commits with Conventional Commit messages: `feat(cart): …`, `fix(netlify): …`, `chore: …`.

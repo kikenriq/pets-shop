@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type Stripe from 'stripe';
-import { products } from '@/data/catalog';
+import { getLiveCatalogue } from '@/db/catalog';
 import { buildCheckoutQuote, parseCheckoutRequest } from '@/lib/checkout';
 import { getStripe } from '@/lib/stripe';
 
@@ -8,7 +8,8 @@ import { getStripe } from '@/lib/stripe';
  * POST /api/checkout — body `{ lines: [{ productId, quantity }] }`.
  * Answers `{ url }` with the Stripe-hosted checkout page to redirect to.
  *
- * All pricing happens in `lib/checkout.ts`; this handler only validates the
+ * All pricing happens in `lib/checkout.ts`, against live price and stock from
+ * the database when one is configured; this handler only validates the
  * transport, calls Stripe and maps failures to HTTP status codes.
  */
 export async function POST(request: NextRequest) {
@@ -26,7 +27,15 @@ export async function POST(request: NextRequest) {
 
   // Return URLs follow the host the customer is actually on, so local dev,
   // deploy previews and production each come back to themselves.
-  const quote = buildCheckoutQuote(parsed.lines, products, request.nextUrl.origin);
+  let catalogue;
+  try {
+    catalogue = await getLiveCatalogue();
+  } catch (error) {
+    console.error('[checkout] could not load inventory', error);
+    return NextResponse.json({ error: 'checkout_unavailable' }, { status: 503 });
+  }
+
+  const quote = buildCheckoutQuote(parsed.lines, catalogue, request.nextUrl.origin);
   if (!quote) {
     return NextResponse.json({ error: 'nothing_available' }, { status: 400 });
   }

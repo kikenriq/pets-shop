@@ -4,9 +4,10 @@ Tienda de comida y accesorios para mascotas, construida con **Next.js 16 (App Ro
 **React 19**, **TypeScript** y **Tailwind CSS 4**.
 
 Este repo era una landing estática en React 18 + Vite 4. Van completadas las fases
-0 a 4: saneamiento, migración, catálogo con filtros, carrito funcional y checkout con
-Stripe (modo test). Hoy tiene 38 productos, filtrado por URL, ficha completa, reseñas,
-un carrito que persiste y pago real de prueba.
+0 a 5: saneamiento, migración, catálogo con filtros, carrito funcional, checkout con
+Stripe (modo test) e inventario y pedidos en Postgres. Hoy tiene 38 productos, filtrado
+por URL, ficha completa, reseñas, un carrito que persiste, pago de prueba y pedidos
+guardados con su descuento de stock.
 
 ---
 
@@ -27,6 +28,13 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe   # webhook en loc
 
 Tarjeta de prueba: `4242 4242 4242 4242`, cualquier fecha futura y cualquier CVC.
 
+La base de datos también es opcional. En local no hace falta instalar nada:
+
+```bash
+# en .env.local: DATABASE_URL=pglite:./.data/pglite
+npm run db:setup     # aplica migraciones y carga los 38 productos
+```
+
 | Comando | Qué hace |
 |---|---|
 | `npm run dev` | Servidor de desarrollo |
@@ -34,7 +42,9 @@ Tarjeta de prueba: `4242 4242 4242 4242`, cualquier fecha futura y cualquier CVC
 | `npm start` | Sirve el build |
 | `npm run lint` | ESLint (en Next 16 es `eslint`, ya no `next lint`) |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Vitest (77 tests) |
+| `npm test` | Vitest (92 tests, incluidos los de base de datos) |
+| `npm run db:setup` | Migraciones + carga del catálogo en `DATABASE_URL` |
+| `npm run db:generate` | Genera una migración SQL tras cambiar `db/schema.ts` |
 | `npm run test:watch` | Vitest en modo watch |
 
 ---
@@ -66,7 +76,13 @@ lib/
   format.ts                  formateo de precios
   site.ts                    URL canónica según la plataforma de deploy
   fonts.ts                   Bangers + Nunito Sans vía next/font
-tests/                       77 tests de vitest sobre lib/cart.ts, lib/filters.ts y lib/checkout.ts
+db/
+  schema.ts                  tablas products, orders, order_items (Drizzle)
+  migrations/                SQL generado por drizzle-kit
+  client.ts                  conexión: Postgres real o PGlite embebido
+  queries.ts                 inventario, seed y registro de pedidos
+  catalog.ts                 catálogo con precio y stock vivos
+tests/                       92 tests de vitest: lib/ puro y db/ contra Postgres en memoria
 public/images/               los 40 assets originales
 ```
 
@@ -239,10 +255,60 @@ Stripe coincide con el resumen del carrito. Una tienda real usaría Stripe Tax.
 
 ---
 
+## Fase 5: inventario y pedidos en Postgres
+
+### Qué vive en código y qué en la base de datos
+
+El **contenido** de cada producto (nombre, fotos, descripción, specs) sigue en
+`data/catalog.ts`: se versiona con el código y se renderiza estático. La base de datos
+guarda **lo que cambia en caliente**: el precio que se cobra y el stock que queda.
+
+`applyInventory` (pura, en `lib/orders.ts`) superpone esos valores sobre el catálogo.
+Un producto que la base de datos no conoce se trata como **agotado**, no como "usa el
+valor del código": una vez configurada, la base de datos manda.
+
+Sin `DATABASE_URL` todo funciona con el catálogo estático (CI, previews, forks); con
+ella, si la consulta falla el checkout responde 503 en vez de vender con números viejos.
+
+### Drizzle + Postgres, y PGlite para desarrollo y tests
+
+Drizzle define el esquema en TypeScript y genera migraciones SQL revisables
+(`db/migrations/`). En producción sirve cualquier Postgres (Neon vía Netlify DB, o
+Supabase); en local y en los tests se usa **PGlite**, Postgres compilado a WASM, así
+que no hay que instalar nada y los tests corren contra Postgres de verdad:
+restricciones, transacciones y `ON CONFLICT` incluidos.
+
+### El webhook registra el pedido
+
+Cuando Stripe confirma el pago, el webhook pide las líneas de la sesión, las convierte
+en pedido con `buildOrderFromSession` (que separa el impuesto y **rechaza totales que
+no cuadran** con lo que Stripe cobró) y lo guarda con `recordPaidOrder`:
+
+- **Idempotente.** `stripe_session_id` es único: Stripe reintenta webhooks y un segundo
+  envío no duplica el pedido ni descuenta stock dos veces. Por eso un error de base de
+  datos responde 500 a propósito: el reintento llegará y será seguro.
+- **Transaccional.** Pedido, líneas y descuento de stock entran juntos o no entra nada.
+- **Con bloqueo de filas** (`SELECT … FOR UPDATE`), para que dos pagos simultáneos no
+  lean el mismo stock.
+- **Sin vender de más en silencio.** El cobro ya ocurrió, así que el stock se queda en
+  cero y los productos afectados se registran como *oversold* para avisar al cliente.
+
+Las líneas del pedido copian nombre y precio: un pedido debe seguir mostrando lo que se
+pagó aunque el producto cambie o desaparezca, por eso no tienen clave foránea a
+`products`.
+
+### Volver a cargar el catálogo no borra ventas
+
+`npm run db:setup` hace *upsert*: actualiza precio y slug desde el código, pero el
+stock solo se fija al insertar un producto nuevo. Netlify lo ejecuta antes de cada
+build cuando hay `DATABASE_URL`.
+
+---
+
 ## Lo que falta (siguientes fases)
 
-- **Fase 5 — Datos reales:** productos y pedidos en base de datos; el webhook guarda
-  cada pedido pagado.
+- **Stock vivo en la ficha:** la página de producto aún muestra el stock del catálogo
+  estático; el checkout ya usa el de la base de datos.
 - **Fase 6 — Cuentas:** autenticación e historial de pedidos.
 - **Tests E2E** con Playwright del flujo completo hasta Stripe.
 
@@ -320,7 +386,7 @@ fue simple: **yo decido y verifico, la IA acelera**.
 
 **Cómo se verifica**
 - `npm run lint`, `npm run typecheck`, `npm test` y `npm run build` tienen que pasar
-  antes de cada commit; la lógica de negocio está cubierta por 77 tests, y la CI
+  antes de cada commit; la lógica de negocio está cubierta por 92 tests (6 contra Postgres real), y la CI
   (GitHub Actions) repite las cuatro comprobaciones en cada push y PR.
 - [`CLAUDE.md`](CLAUDE.md) le da al agente el contexto y las reglas del proyecto,
   para que sus propuestas respeten las decisiones ya tomadas en vez de reinventarlas.
