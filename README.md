@@ -4,8 +4,9 @@ Tienda de comida y accesorios para mascotas, construida con **Next.js 16 (App Ro
 **React 19**, **TypeScript** y **Tailwind CSS 4**.
 
 Este repo era una landing estática en React 18 + Vite 4. Van completadas las fases
-0 a 3: saneamiento, migración, catálogo con filtros y carrito funcional. Hoy tiene
-38 productos, filtrado por URL, ficha completa, reseñas y un carrito que persiste.
+0 a 4: saneamiento, migración, catálogo con filtros, carrito funcional y checkout con
+Stripe (modo test). Hoy tiene 38 productos, filtrado por URL, ficha completa, reseñas,
+un carrito que persiste y pago real de prueba.
 
 ---
 
@@ -16,6 +17,16 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
+Para el checkout hacen falta claves de **modo test** de Stripe (sin ellas todo lo demás
+funciona y el botón avisa que el pago no está configurado):
+
+```bash
+cp .env.example .env.local      # y rellena STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
+stripe listen --forward-to localhost:3000/api/webhooks/stripe   # webhook en local
+```
+
+Tarjeta de prueba: `4242 4242 4242 4242`, cualquier fecha futura y cualquier CVC.
+
 | Comando | Qué hace |
 |---|---|
 | `npm run dev` | Servidor de desarrollo |
@@ -23,7 +34,7 @@ npm run dev        # http://localhost:3000
 | `npm start` | Sirve el build |
 | `npm run lint` | ESLint (en Next 16 es `eslint`, ya no `next lint`) |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Vitest (55 tests) |
+| `npm test` | Vitest (77 tests) |
 | `npm run test:watch` | Vitest en modo watch |
 
 ---
@@ -55,7 +66,7 @@ lib/
   format.ts                  formateo de precios
   site.ts                    URL canónica según la plataforma de deploy
   fonts.ts                   Bangers + Nunito Sans vía next/font
-tests/                       55 tests de vitest sobre lib/cart.ts y lib/filters.ts
+tests/                       77 tests de vitest sobre lib/cart.ts, lib/filters.ts y lib/checkout.ts
 public/images/               los 40 assets originales
 ```
 
@@ -179,11 +190,61 @@ servidor y cliente, rompiendo la hidratación, y haría que cada build saliera d
 
 ---
 
+## Fase 4: checkout con Stripe
+
+### El navegador manda qué comprar, nunca cuánto cuesta
+
+`POST /api/checkout` recibe solo `{ lines: [{ productId, quantity }] }`. Precios,
+límites de stock, envío e impuesto se recalculan en el servidor desde
+`data/catalog.ts`. Una petición manipulada puede cambiar *qué* se compra, pero no
+*cuánto* cuesta.
+
+Toda esa lógica vive en `lib/checkout.ts` como funciones puras, igual que el carrito:
+
+- `parseCheckoutRequest` valida el cuerpo, descarta líneas inválidas e **ids
+  duplicados se fusionan** antes de aplicar el máximo por línea (si no, dos líneas de
+  8 unidades del mismo producto se saltarían el límite de 10).
+- `buildCheckoutQuote` arma el payload exacto que recibe Stripe. Hay un test que fija
+  la invariante principal: **lo que Stripe cobra es exactamente el total que mostró
+  la página del carrito**, céntimo a céntimo.
+
+El Route Handler (`app/api/checkout/route.ts`) solo traduce: valida el transporte,
+llama a Stripe y convierte errores en códigos HTTP (400 si la petición es mala, 503 si
+no hay claves, 502 si Stripe falla).
+
+### La clave secreta no puede llegar al cliente
+
+`lib/stripe.ts` importa `server-only`: si un componente de cliente lo importa, el
+build falla. Además rechaza cualquier clave que no sea de modo test (`sk_test_…`),
+porque esto es una tienda de demostración.
+
+El cliente de Stripe se crea de forma perezosa: sin claves, el sitio compila y sirve
+todas las páginas (forks, previews, CI) y solo el checkout avisa que no está disponible.
+
+### La página de éxito no es prueba de pago
+
+Cualquiera puede abrir `/checkout/success` a mano. Por eso la página le pregunta a
+Stripe por la sesión y **solo vacía el carrito si `payment_status` es `paid`**. Si no
+puede confirmarlo, lo dice y conserva el carrito.
+
+La fuente de verdad es el **webhook** (`/api/webhooks/stripe`), que verifica la firma
+de Stripe sobre el cuerpo crudo antes de creer nada. Por ahora registra los pedidos
+pagados; en la Fase 5 los guardará en base de datos.
+
+### Impuesto y envío en Stripe
+
+El 7% se envía como una línea propia ("Sales tax (7%)") calculada sobre el subtotal, y
+el envío como `shipping_options` de importe fijo (gratis desde $50). Así el recibo de
+Stripe coincide con el resumen del carrito. Una tienda real usaría Stripe Tax.
+
+---
+
 ## Lo que falta (siguientes fases)
 
-**Fase 4 — Checkout.** Route Handler que cree la sesión de Stripe en el servidor. La
-clave secreta nunca debe viajar al cliente, y el precio debe recalcularse desde
-`data/catalog.ts`, no aceptarse del navegador.
+- **Fase 5 — Datos reales:** productos y pedidos en base de datos; el webhook guarda
+  cada pedido pagado.
+- **Fase 6 — Cuentas:** autenticación e historial de pedidos.
+- **Tests E2E** con Playwright del flujo completo hasta Stripe.
 
 ---
 
@@ -259,7 +320,8 @@ fue simple: **yo decido y verifico, la IA acelera**.
 
 **Cómo se verifica**
 - `npm run lint`, `npm run typecheck`, `npm test` y `npm run build` tienen que pasar
-  antes de cada commit; la lógica de negocio está cubierta por 55 tests.
+  antes de cada commit; la lógica de negocio está cubierta por 77 tests, y la CI
+  (GitHub Actions) repite las cuatro comprobaciones en cada push y PR.
 - [`CLAUDE.md`](CLAUDE.md) le da al agente el contexto y las reglas del proyecto,
   para que sus propuestas respeten las decisiones ya tomadas en vez de reinventarlas.
 

@@ -16,12 +16,14 @@ Node 22 (`.nvmrc`); Next 16 requires Node ≥ 20.9.
 | `npm test` | Vitest, run once |
 | `npm run build` | Production build (must pass before a PR) |
 
-A change is done only when `lint`, `typecheck`, `test` and `build` all pass.
+A change is done only when `lint`, `typecheck`, `test` and `build` all pass — CI runs the same four on every push and PR.
+Copy `.env.example` to `.env.local` for Stripe test keys; without them checkout answers 503 and everything else works.
 
 ## Where things live
 - `app/` — routes: landing, `products/` (catalog), `products/[slug]/` (SSG detail), `cart/`
 - `components/` — UI grouped by area: `layout`, `sections`, `catalog`, `product`, `cart`, `ui`
-- `lib/` — **pure logic**: `filters.ts`, `cart.ts`, `format.ts`, `types.ts`
+- `lib/` — **pure logic**: `filters.ts`, `cart.ts`, `checkout.ts`, `format.ts`, `types.ts`; `stripe.ts` is the only server-only module
+- `app/api/` — route handlers: `checkout/` (creates the Stripe session), `webhooks/stripe/`
 - `data/` — `catalog.ts` (11 product lines → 38 variants), `reviews.ts`
 - `tests/` — Vitest specs for `lib/`
 
@@ -35,7 +37,8 @@ A change is done only when `lint`, `typecheck`, `test` and `build` all pass.
 7. **Tailwind 4 is configured in CSS** (`@theme` in `app/globals.css`). There is no `tailwind.config.js`; use the `brand-*` scale, not raw `orange-*`.
 8. **Icons:** `lucide-react` for UI; brand icons are inline SVGs in `components/ui/SocialIcons.tsx`.
 9. **Accessibility is not optional:** one `<h1>` per page, `alt` on content images, `aria-label` on icon buttons, keyboard support for tabs, menus and drawers.
-10. **Secrets never reach the client.** When checkout lands, Stripe keys stay server-side and prices are recomputed from `data/catalog.ts`, never trusted from the browser.
+10. **Secrets never reach the client.** Stripe is only used through `lib/stripe.ts` (`server-only`, test keys only). Checkout requests carry ids and quantities; prices are recomputed in `lib/checkout.ts`, never trusted from the browser.
+11. **Only the webhook proves payment.** The success page may confirm with Stripe, but fulfilment belongs in `app/api/webhooks/stripe`, after signature verification.
 
 ## Workflow
 - Small, focused commits with Conventional Commit messages: `feat(cart): …`, `fix(netlify): …`, `chore: …`.
