@@ -7,6 +7,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function CartPage() {
-  return <CartView />;
+export default async function CartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ checkout?: string | string[] }>;
+}) {
+  // Stripe sends the customer back here with ?checkout=canceled.
+  const { checkout } = await searchParams;
+  return <CartView canceled={checkout === 'canceled'} />;
 }
